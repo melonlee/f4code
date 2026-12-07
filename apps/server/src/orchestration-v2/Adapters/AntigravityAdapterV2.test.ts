@@ -1497,7 +1497,7 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
     runtimePolicy,
   });
   const now = yield* DateTime.now;
-  const startTurn = (ordinal: number, continuation: boolean) =>
+  const startTurn = (ordinal: number, continuation: boolean, inlineContext = "") =>
     session.startTurn({
       appThread: {
         createdBy: "user",
@@ -1534,9 +1534,10 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
           ? { createdBy: "agent" as const, creationSource: "provider" as const }
           : { createdBy: "user" as const, creationSource: "web" as const }),
         messageId: MessageId.make(`message-antigravity-wake-${ordinal}`),
-        text: "chart the throughput",
+        text: `${inlineContext}chart the throughput`,
         attachments: [],
       },
+      ...(inlineContext ? { inlineContextLength: inlineContext.length } : {}),
       modelSelection,
       runtimePolicy,
     });
@@ -1573,6 +1574,22 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
         ) ?? Effect.die("the adapter must watch its runtime"),
     ),
   };
+});
+
+describe("AntigravityAdapterV2 handoff prompt", () => {
+  it.effect("quotes historical slash commands in the first prompt after a handoff", () =>
+    Effect.gen(function* () {
+      const { startTurn, prompts, throughPromptSettled } = yield* openSessionWithRunningCommand({});
+      yield* startTurn(1, false, "Earlier: /help and /tmp/example.txt\n\nUser message:\n");
+      yield* throughPromptSettled;
+
+      const sent = prompts[0]?.prompt.find((block) => block.type === "text");
+      assert.include(
+        sent?.text ?? "",
+        "Earlier: /\u2060help and /tmp/example.txt\n\nUser message:\nchart the throughput",
+      );
+    }).pipe(Effect.provide(layerSession)),
+  );
 });
 
 describe("AntigravityAdapterV2 work after the prompt ends", () => {

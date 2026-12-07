@@ -228,6 +228,14 @@ export function makeAntigravityAcpAdapterFlavor(
     mcpOverHttp: true,
     sessionCarriesPullRequestLinking: antigravityAppendsSystemPrompt,
     makeRuntime,
+    rewriteUserText: (text, { inlineContextLength = 0 }) => {
+      if (inlineContextLength === 0) return Effect.succeed(text);
+      // agy recognizes slash commands inside a prompt, including quoted history.
+      const context = text
+        .slice(0, inlineContextLength)
+        .replace(/(^|\s)\/(?=[a-z][a-z0-9_-]*(?:\s|$))/giu, "$1/\u2060");
+      return Effect.succeed(context + text.slice(inlineContextLength));
+    },
     buildAttachmentPrompt: ({ text, attachments, resolveAttachmentPath, promptCapabilities }) =>
       buildAntigravityPrompt({
         input: text,

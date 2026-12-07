@@ -690,26 +690,23 @@ it.layer(NodeServices.layer)("buildAntigravityPrompt", (it) => {
   );
 
   it.effect.each([
-    { bytes: new Uint8Array([0x80]), message: "is not a UTF-8 text file" },
-    { bytes: new Uint8Array([0xff, 0xfe, 0x61]), message: "is not a UTF-16LE text file" },
-    { bytes: new Uint8Array([0xfe, 0xff, 0x00, 0x00]), message: "contains binary data" },
-    { bytes: new Uint8Array([0x61, 0, 0x62]), message: "contains binary data" },
-  ])("rejects binary data disguised as code: $message", ({ bytes, message }) =>
+    { bytes: new Uint8Array([0x82, 0xa0]), encoding: "Shift-JIS" },
+    { bytes: new Uint8Array([0xff, 0xfe, 0x61]), encoding: "invalid UTF-16LE" },
+    { bytes: new Uint8Array([0xfe, 0xff, 0x00, 0x00]), encoding: "UTF-16BE with a NUL" },
+    { bytes: new Uint8Array([0x61, 0, 0x62]), encoding: "UTF-8 with a NUL" },
+  ])("sends the prompt with a path for $encoding attachments", ({ bytes }) =>
     Effect.gen(function* () {
       const fixture = yield* makeAttachmentFixture();
-      yield* fixture.write(textAttachment, bytes);
-      const error = yield* buildAntigravityPrompt({
-        input: undefined,
+      const { filePath } = yield* fixture.write(textAttachment, bytes);
+      const input = `Read the attached file at ${filePath}.`;
+      const prompt = yield* buildAntigravityPrompt({
+        input,
         attachments: [textAttachment],
         resolveAttachmentPath: fixture.resolve,
         promptCapabilities: { image: true, audio: true, embeddedContext: true },
-      }).pipe(Effect.flip);
-
-      expect(error).toMatchObject({
-        _tag: "AcpRequestError",
-        code: -32602,
-        errorMessage: expect.stringContaining(message),
       });
+
+      expect(prompt).toEqual([{ type: "text", text: input }]);
     }),
   );
 
